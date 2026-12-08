@@ -1,13 +1,13 @@
 // Criar/editar uma despesa ou receita fixa que se repete todo mês.
 import { Check, Trash } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { criarRecorrencia, editarRecorrencia, excluirRecorrencia, type DadosRecorrencia } from '@/db/recorrencias'
 import type { Metodo, Recorrencia } from '@/db/tipos'
 import { useCategorias } from '@/hooks/categorias'
 import { useCartoes, useContas } from '@/hooks/dados'
 import { hojeISO } from '@/utils/datas'
 import { formatarReais } from '@/utils/dinheiro'
-import { ocorrencias } from '@/utils/recorrencias'
+import { DATA_MAXIMA, DATA_MINIMA, dataValida, proximaOcorrencia } from '@/utils/recorrencias'
 import { CampoValor } from './CampoValor'
 import { NOMES_METODO } from './EditorLancamento'
 import { Botao, Campo, Entrada, Folha, Segmentado, Selecao, useFolha } from './ui'
@@ -44,11 +44,16 @@ export function EditorRecorrencia({ recorrencia, aoFechar }: { recorrencia?: Rec
   const tipo = credito ? 'despesa' : d.tipo
   const categoriasDoTipo = (categorias ?? []).filter((c) => c.tipo === tipo && (!c.arquivada || c.id === d.categoriaId))
   const origens = ((credito ? cartoes : contas) ?? []).filter((o) => !('arquivado' in o ? o.arquivado : o.arquivada))
-  const proxima = ocorrencias(d, hojeISO(), '9999-12-31')[0]
+  const proxima = useMemo(
+    () => proximaOcorrencia({ dia: d.dia, inicio: d.inicio, fim: d.fim }, hojeISO()),
+    [d.dia, d.inicio, d.fim],
+  )
 
   async function salvar() {
     if (d.valor <= 0) return setErro('Digite o valor.')
     if (!d.descricao.trim()) return setErro('Dê um nome (ex.: Netflix, Aluguel, Salário).')
+    if (!dataValida(d.inicio)) return setErro('Confira a data de "A partir de".')
+    if (d.fim && (!dataValida(d.fim) || d.fim < d.inicio)) return setErro('Confira a data de "Termina em".')
     if (!categoriasDoTipo.some((c) => c.id === d.categoriaId)) return setErro('Escolha a categoria.')
     const origemId = credito ? d.cartaoId : d.contaId
     if (!origemId || !origens.some((o) => o.id === origemId)) return setErro(credito ? 'Escolha o cartão.' : 'Escolha a conta.')
@@ -153,11 +158,23 @@ export function EditorRecorrencia({ recorrencia, aoFechar }: { recorrencia?: Rec
             </Selecao>
           </Campo>
           <Campo rotulo="A partir de">
-            <Entrada type="date" value={d.inicio} onChange={(e) => e.target.value && mudar({ inicio: e.target.value })} />
+            <Entrada
+              type="date"
+              value={d.inicio}
+              min={DATA_MINIMA}
+              max={DATA_MAXIMA}
+              onChange={(e) => e.target.value && mudar({ inicio: e.target.value })}
+            />
           </Campo>
         </div>
         <Campo rotulo="Termina em (opcional)" dica="Deixe em branco se não tem data para acabar.">
-          <Entrada type="date" value={d.fim ?? ''} min={d.inicio} onChange={(e) => mudar({ fim: e.target.value || undefined })} />
+          <Entrada
+            type="date"
+            value={d.fim ?? ''}
+            min={dataValida(d.inicio) ? d.inicio : DATA_MINIMA}
+            max={DATA_MAXIMA}
+            onChange={(e) => mudar({ fim: e.target.value || undefined })}
+          />
         </Campo>
         <label className="flex items-start gap-3 rounded-2xl bg-cartao p-4 shadow-cartao">
           <input
