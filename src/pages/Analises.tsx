@@ -38,6 +38,7 @@ import { cicloDaData, ciclosAte, dataNoCiclo, rotuloCiclo, rotuloCurtoCiclo } fr
 import type { ItemCompetencia } from '@/utils/competencia'
 import { dataCurta, deISO, hojeISO } from '@/utils/datas'
 import { formatarReais } from '@/utils/dinheiro'
+import { separarForaDoPlano } from '@/utils/planejamento'
 
 const COR_METODO: Record<Metodo, string> = {
   credito: 'var(--grafico-credito)',
@@ -84,7 +85,7 @@ export function Analises() {
   const hoje = hojeISO()
 
   const periodo = modo === 'ciclo' ? ciclo : livre
-  const itens = useItensDoPeriodo(periodo.inicio, periodo.fim)
+  const itensDoPeriodo = useItensDoPeriodo(periodo.inicio, periodo.fim)
   const plano = usePlano(ciclo)
 
   // Últimos 12 ciclos, terminando no ciclo escolhido (ou no que contém o fim do intervalo livre):
@@ -94,10 +95,17 @@ export function Analises() {
     [modo, ciclo, livre.fim, diaInicioCiclo],
   )
   const ciclos = ciclos12.slice(-6)
-  const itensCiclos = useItensDoPeriodo(ciclos12[0].inicio, ciclos12[11].fim)
+  const itensCiclosTodos = useItensDoPeriodo(ciclos12[0].inicio, ciclos12[11].fim)
   const planos = usePlanosEntre(ciclos12[0].inicio, ciclos12[11].fim)
 
-  if (!itens || !refs || !itensCiclos) return <Cabecalho titulo="Análises" />
+  if (!itensDoPeriodo || !refs || !itensCiclosTodos) return <Cabecalho titulo="Análises" />
+
+  // Gastos de categorias "fora do planejamento" (ex.: Reembolsáveis) não entram nas análises de gastos;
+  // a economia (receitas − despesas) continua com tudo, porque é o balanço.
+  const foraDoPlano = new Set([...refs.categorias.values()].filter((c) => c.foraDoPlano).map((c) => c.id))
+  const { noPlano: itens, fora } = separarForaDoPlano(itensDoPeriodo, foraDoPlano)
+  const itensCiclos = separarForaDoPlano(itensCiclosTodos, foraDoPlano).noPlano
+  const gastoFora = fora.reduce((s, i) => s + (i.lancamento.tipo === 'despesa' ? i.valor : 0), 0)
 
   const ind = indicadores(itens, periodo, hoje)
   const despesas = itens.filter((i) => i.lancamento.tipo === 'despesa')
@@ -131,7 +139,7 @@ export function Analises() {
   const mediaCiclos = Math.round(colunas.slice(0, -1).reduce((s, c) => s + c.valor, 0) / Math.max(1, colunas.length - 1))
 
   // Economia: some com os ciclos antes do primeiro lançamento (mas mostra pelo menos 6).
-  const economias = economiaPorCiclo(itensCiclos, ciclos12)
+  const economias = economiaPorCiclo(itensCiclosTodos, ciclos12)
   const primeiroComDados = economias.findIndex((e) => e.receitas || e.despesas)
   const colunasEconomia: ColunaEconomia[] = economias
     .slice(Math.min(primeiroComDados < 0 ? 6 : primeiroComDados, 6))
@@ -152,7 +160,7 @@ export function Analises() {
 
   const planejado = modo === 'ciclo' && plano ? plano.limites.reduce((s, l) => s + l.limite, 0) : undefined
   const pontos = ritmoDoPeriodo(itens, periodo, hoje, planejado)
-  const categoriasDespesa = [...refs.categorias.values()].filter((c) => c.tipo === 'despesa')
+  const categoriasDespesa = [...refs.categorias.values()].filter((c) => c.tipo === 'despesa' && !c.foraDoPlano)
 
   function abrirCategoria(chave: string) {
     const daFatia = (id: string) => (chave === OUTRAS ? pequenas.has(id) : id === chave)
@@ -232,11 +240,17 @@ export function Analises() {
           ) : (
             <Indicador
               rotulo="Receitas"
-              valor={formatarReais(itens.reduce((s, i) => s + (i.lancamento.tipo === 'receita' ? i.valor : 0), 0))}
+              valor={formatarReais(itensDoPeriodo.reduce((s, i) => s + (i.lancamento.tipo === 'receita' ? i.valor : 0), 0))}
               detalhe="no período"
             />
           )}
         </div>
+        {gastoFora > 0 && (
+          <p className="-mt-1 px-1 text-xs text-suave">
+            Os gastos e gráficos abaixo não incluem {formatarReais(gastoFora)} de categorias fora do planejamento
+            (ex.: Reembolsáveis). Eles continuam no "Quanto economizei".
+          </p>
+        )}
 
         <Bloco
           titulo="Quanto economizei"

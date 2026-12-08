@@ -52,6 +52,25 @@ export interface ResumoPlano {
   receitas: number
   /** Receitas − despesas até agora. */
   sobra: number
+  /** Gastos em categorias "fora do planejamento" (não entram em nenhuma conta acima). */
+  foraDoPlano: { categoriaId: string; gasto: number }[]
+}
+
+/**
+ * Separa o que fica fora do planejamento: itens de categorias marcadas assim (ex.: Reembolsáveis)
+ * e a parte dos amigos numa conta dividida (vale mesmo se a categoria dela for apagada ou mudada).
+ */
+export function separarForaDoPlano(
+  itens: ItemCompetencia[],
+  foraDoPlano: ReadonlySet<string>,
+): { noPlano: ItemCompetencia[]; fora: ItemCompetencia[] } {
+  const noPlano: ItemCompetencia[] = []
+  const fora: ItemCompetencia[] = []
+  for (const i of itens) {
+    const ficaFora = i.lancamento.parteDeTerceiros || foraDoPlano.has(i.lancamento.categoriaId)
+    ;(ficaFora ? fora : noPlano).push(i)
+  }
+  return { noPlano, fora }
 }
 
 /** Gasto por categoria (só despesas). */
@@ -64,16 +83,22 @@ export function gastoPorCategoria(itens: ItemCompetencia[]): Map<string, number>
   return mapa
 }
 
+/**
+ * Resumo do plano. Categorias em `foraDoPlano` ficam de fora de tudo (limites, gasto, disponível,
+ * por dia, receitas e sobra) e só aparecem listadas em `foraDoPlano`.
+ */
 export function calcularPlano(
   plano: Pick<Plano, 'limites'>,
-  itens: ItemCompetencia[],
+  todosOsItens: ItemCompetencia[],
   ciclo: Ciclo,
   hoje: DataISO,
+  foraDoPlano: ReadonlySet<string> = new Set(),
 ): ResumoPlano {
+  const { noPlano: itens, fora } = separarForaDoPlano(todosOsItens, foraDoPlano)
   const gastos = gastoPorCategoria(itens)
   const comLimite = new Set<string>()
   const linhas: LinhaPlano[] = plano.limites
-    .filter((l) => l.limite > 0)
+    .filter((l) => l.limite > 0 && !foraDoPlano.has(l.categoriaId))
     .map(({ categoriaId, limite }) => {
       comLimite.add(categoriaId)
       const gasto = gastos.get(categoriaId) ?? 0
@@ -111,6 +136,9 @@ export function calcularPlano(
     semLimite,
     receitas,
     sobra: receitas - gasto,
+    foraDoPlano: [...gastoPorCategoria(fora)]
+      .map(([categoriaId, gasto]) => ({ categoriaId, gasto }))
+      .sort((a, b) => b.gasto - a.gasto),
   }
 }
 

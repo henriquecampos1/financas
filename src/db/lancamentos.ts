@@ -1,13 +1,20 @@
 // Gravar, editar e excluir lançamentos (com parcelas) e pagamentos de fatura.
-import { dadosDoLancamento, gerarLancamentos, type DadosLancamento } from '@/utils/parcelas'
+import { dadosDoLancamento, gerarLancamentos, type DadosLancamento, type Reaproveitar } from '@/utils/parcelas'
 import { db, novoId, type BancoFinancas } from './banco'
 import type { Lancamento, PagamentoFatura } from './tipos'
 
-/** O lançamento e, se for parcelado, todas as parcelas da mesma compra (em ordem). */
+/**
+ * Tudo o que forma a mesma compra, em ordem: as parcelas e, numa conta dividida com amigos,
+ * as duas partes (a sua primeiro, depois a dos amigos).
+ */
 export async function lancamentosDoGrupo(l: Lancamento, banco: BancoFinancas = db): Promise<Lancamento[]> {
-  if (!l.grupoParcelasId) return [l]
-  const grupo = await banco.lancamentos.where('grupoParcelasId').equals(l.grupoParcelasId).toArray()
-  return grupo.sort((a, b) => (a.parcela?.numero ?? 0) - (b.parcela?.numero ?? 0))
+  let grupo: Lancamento[]
+  if (l.divisaoId) grupo = await banco.lancamentos.where('divisaoId').equals(l.divisaoId).toArray()
+  else if (l.grupoParcelasId) grupo = await banco.lancamentos.where('grupoParcelasId').equals(l.grupoParcelasId).toArray()
+  else return [l]
+  return grupo.sort(
+    (a, b) => Number(!!a.parteDeTerceiros) - Number(!!b.parteDeTerceiros) || (a.parcela?.numero ?? 0) - (b.parcela?.numero ?? 0),
+  )
 }
 
 /** Dados do formulário para editar (a compra inteira, se for parcelada). */
@@ -25,11 +32,16 @@ export async function salvarLancamento(
   banco: BancoFinancas = db,
 ): Promise<Lancamento[]> {
   return banco.transaction('rw', banco.lancamentos, async () => {
-    let reaproveitar: { id: string; grupoParcelasId?: string; criadoEm: number } | undefined
+    let reaproveitar: Reaproveitar | undefined
     if (original) {
       const antigos = await lancamentosDoGrupo(original, banco)
       const primeiro = antigos[0] ?? original
-      reaproveitar = { id: primeiro.id, grupoParcelasId: original.grupoParcelasId, criadoEm: primeiro.criadoEm }
+      reaproveitar = {
+        id: primeiro.id,
+        grupoParcelasId: primeiro.grupoParcelasId,
+        divisaoId: original.divisaoId,
+        criadoEm: primeiro.criadoEm,
+      }
       await banco.lancamentos.bulkDelete(antigos.map((l) => l.id))
     }
     const novos = gerarLancamentos(dados, novoId, Date.now(), reaproveitar)

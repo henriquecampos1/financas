@@ -33,8 +33,14 @@ export function EditorPlano({ ciclo, plano, aoFechar }: { ciclo: Ciclo; plano: P
   const [versao, setVersao] = useState(0)
   const [criandoCategoria, setCriandoCategoria] = useState(false)
 
-  const lista = (categorias ?? []).filter((c) => c.tipo === 'despesa' && (!c.arquivada || limites[c.id]))
-  const planejado = Object.values(limites).reduce((s, v) => s + v, 0)
+  // Categorias "fora do planejamento" (ex.: Reembolsáveis) não recebem limite.
+  const foraDoPlano = new Set((categorias ?? []).filter((c) => c.foraDoPlano).map((c) => c.id))
+  const noPlano = (id: string) => !foraDoPlano.has(id)
+  const lista = (categorias ?? []).filter(
+    (c) => c.tipo === 'despesa' && noPlano(c.id) && (!c.arquivada || limites[c.id]),
+  )
+  const limitesValidos = Object.entries(limites).filter(([id]) => noPlano(id))
+  const planejado = limitesValidos.reduce((s, [, v]) => s + v, 0)
   const podeGastar = renda - meta
   const diferenca = podeGastar - planejado
 
@@ -42,12 +48,14 @@ export function EditorPlano({ ciclo, plano, aoFechar }: { ciclo: Ciclo; plano: P
     if (!anterior) return
     setRenda(anterior.rendaPrevista)
     setMeta(anterior.metaEconomia)
-    setLimites(Object.fromEntries(anterior.limites.map((l) => [l.categoriaId, l.limite])))
+    setLimites(Object.fromEntries(anterior.limites.filter((l) => noPlano(l.categoriaId)).map((l) => [l.categoriaId, l.limite])))
     setVersao((v) => v + 1)
   }
 
   function usarGastosAnteriores() {
-    setLimites(Object.fromEntries([...gastoAnterior].map(([id, v]) => [id, Math.ceil(v / 1000) * 1000])))
+    setLimites(
+      Object.fromEntries([...gastoAnterior].filter(([id]) => noPlano(id)).map(([id, v]) => [id, Math.ceil(v / 1000) * 1000])),
+    )
     setVersao((v) => v + 1)
   }
 
@@ -55,7 +63,7 @@ export function EditorPlano({ ciclo, plano, aoFechar }: { ciclo: Ciclo; plano: P
     await salvarPlano(ciclo, {
       rendaPrevista: renda,
       metaEconomia: meta,
-      limites: Object.entries(limites).map(([categoriaId, limite]) => ({ categoriaId, limite })),
+      limites: limitesValidos.map(([categoriaId, limite]) => ({ categoriaId, limite })),
     })
     controle.fechar()
   }

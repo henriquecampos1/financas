@@ -39,6 +39,7 @@ export function EditorCategoria({
   const [nome, setNome] = useState(categoria?.nome ?? '')
   const [icone, setIcone] = useState(categoria?.icone ?? '📦')
   const [cor, setCor] = useState(categoria?.cor ?? PALETA[0])
+  const [foraDoPlano, setForaDoPlano] = useState(categoria?.foraDoPlano ?? false)
   const [emojiDigitado, setEmojiDigitado] = useState('')
   const [erro, setErro] = useState('')
   // Exclusão de categoria em uso: quantos lançamentos e para onde mover.
@@ -53,8 +54,8 @@ export function EditorCategoria({
       setErro('Dê um nome para a categoria.')
       return
     }
-    if (categoria) await editarCategoria(categoria.id, { nome, icone, cor })
-    else aoCriar?.(await criarCategoria({ nome, icone, cor, tipo }))
+    if (categoria) await editarCategoria(categoria.id, { nome, icone, cor, foraDoPlano })
+    else aoCriar?.(await criarCategoria({ nome, icone, cor, tipo, foraDoPlano }))
     controle.fechar()
   }
 
@@ -210,6 +211,23 @@ export function EditorCategoria({
               ))}
             </div>
           </fieldset>
+
+          <label className="flex items-start gap-3 rounded-2xl bg-cartao p-4 shadow-cartao">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-5 accent-[var(--primaria)]"
+              checked={foraDoPlano}
+              onChange={(e) => setForaDoPlano(e.target.checked)}
+            />
+            <span>
+              <span className="block font-medium">Não contar no planejamento</span>
+              <span className="block text-sm text-suave">
+                Para gastos que alguém te devolve (e para o dinheiro que volta). Continuam na fatura, no saldo do ciclo
+                e no quanto você economizou, mas ficam fora dos limites, do "pode gastar por dia" e das análises de
+                gastos.
+              </span>
+            </span>
+          </label>
 
           {categoria && (
             <div className="grid grid-cols-2 gap-2 border-t border-borda pt-4">

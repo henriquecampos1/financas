@@ -55,6 +55,17 @@ const RECEITAS: CategoriaPadrao[] = [
   { id: 'cat-outras-receitas', nome: 'Outras receitas', icone: '💵', cor: '#868e96', tipo: 'receita' },
 ]
 
+/**
+ * Gastos que alguém devolve (e o dinheiro que volta): ficam fora do planejamento, mas aparecem na
+ * fatura e no balanço. Também são criadas em quem já usava o app (versão 2 do banco).
+ */
+export const CATEGORIAS_REEMBOLSO: CategoriaPadrao[] = [
+  { id: 'cat-reembolsavel', nome: 'Reembolsáveis', icone: '🤝', cor: '#364fc7', tipo: 'despesa', foraDoPlano: true },
+  { id: 'cat-reembolso', nome: 'Reembolsos', icone: '🤝', cor: '#364fc7', tipo: 'receita', foraDoPlano: true },
+]
+
 export function categoriasPadrao(): Categoria[] {
-  return [...DESPESAS, ...RECEITAS].map((c, i) => ({ ...c, arquivada: false, ordem: i }))
+  return [...DESPESAS, ...CATEGORIAS_REEMBOLSO.slice(0, 1), ...RECEITAS, ...CATEGORIAS_REEMBOLSO.slice(1)].map(
+    (c, i) => ({ ...c, arquivada: false, ordem: i }),
+  )
 }

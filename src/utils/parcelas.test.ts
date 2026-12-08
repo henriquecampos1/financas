@@ -93,6 +93,60 @@ describe('gerarLancamentos', () => {
   })
 })
 
+describe('conta dividida com amigos', () => {
+  const jantar: DadosLancamento = {
+    ...compra,
+    valor: 30000,
+    descricao: 'Jantar',
+    categoriaId: 'cat-alimentacao',
+    parcelas: 1,
+    minhaParte: 10000,
+    categoriaAmigos: 'cat-reembolsavel',
+  }
+
+  it('vira duas partes ligadas: a sua na categoria, a dos amigos fora do planejamento', () => {
+    const lista = gerarLancamentos(jantar, ids(), 1)
+    expect(lista.map((l) => [l.valor, l.categoriaId, !!l.parteDeTerceiros])).toEqual([
+      [10000, 'cat-alimentacao', false],
+      [20000, 'cat-reembolsavel', true],
+    ])
+    expect(new Set(lista.map((l) => l.divisaoId)).size).toBe(1)
+    expect(lista[0].divisaoId).toBeTruthy()
+    expect(lista.every((l) => l.descricao === 'Jantar' && l.cartaoId === 'c1')).toBe(true)
+  })
+
+  it('parcelada: cada parte com as próprias parcelas, e a soma bate com o total', () => {
+    const lista = gerarLancamentos({ ...jantar, parcelas: 3 }, ids(), 1)
+    const minhas = lista.filter((l) => !l.parteDeTerceiros)
+    const amigos = lista.filter((l) => l.parteDeTerceiros)
+    expect(minhas.map((l) => l.valor)).toEqual([3334, 3333, 3333])
+    expect(amigos.map((l) => l.valor)).toEqual([6668, 6666, 6666])
+    expect(minhas[0].grupoParcelasId).not.toBe(amigos[0].grupoParcelasId)
+    expect(lista.reduce((s, l) => s + l.valor, 0)).toBe(30000)
+  })
+
+  it('sua parte zero: só a parte dos amigos; sua parte igual ao total ou receita: não divide', () => {
+    expect(gerarLancamentos({ ...jantar, minhaParte: 0 }, ids(), 1).map((l) => l.parteDeTerceiros)).toEqual([true])
+    const inteiro = gerarLancamentos({ ...jantar, minhaParte: 30000 }, ids(), 1)
+    expect(inteiro).toHaveLength(1)
+    expect(inteiro[0].divisaoId).toBeUndefined()
+    expect(gerarLancamentos({ ...jantar, metodo: 'pix', tipo: 'receita' }, ids(), 1)).toHaveLength(1)
+  })
+
+  it('ao editar, os dados voltam como foram digitados (a partir de qualquer parte)', () => {
+    const lista = gerarLancamentos({ ...jantar, parcelas: 2 }, ids(), 1)
+    const amigo = lista.find((l) => l.parteDeTerceiros)!
+    expect(dadosDoLancamento(amigo, lista)).toMatchObject({
+      valor: 30000,
+      minhaParte: 10000,
+      categoriaId: 'cat-alimentacao',
+      categoriaAmigos: 'cat-reembolsavel',
+      parcelas: 2,
+      descricao: 'Jantar',
+    })
+  })
+})
+
 describe('lerTags', () => {
   it('aceita # opcional, vírgulas e espaços, sem repetir', () => {
     expect(lerTags('#Viagem-Rio, trabalho  #viagem-rio')).toEqual(['viagem-rio', 'trabalho'])

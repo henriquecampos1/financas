@@ -15,6 +15,11 @@ export interface Categoria {
   arquivada: boolean
   /** Posição na lista (menor primeiro). */
   ordem: number
+  /**
+   * Não conta no planejamento nem nas análises de gastos (ex.: gasto que alguém reembolsa).
+   * Continua na fatura, no saldo do ciclo e na economia.
+   */
+  foraDoPlano?: boolean
 }
 
 export interface Cartao {
@@ -63,6 +68,10 @@ export interface Lancamento {
   recorrenciaId?: string
   /** Mês da recorrência a que este lançamento corresponde ("aaaa-mm"). */
   recorrenciaMes?: string
+  /** Liga as partes de uma conta dividida com amigos (a sua e a deles). */
+  divisaoId?: string
+  /** Parte dos amigos numa conta dividida: está na fatura e no balanço, mas fora do planejamento. */
+  parteDeTerceiros?: boolean
   observacao?: string
   tags: string[]
   criadoEm: number

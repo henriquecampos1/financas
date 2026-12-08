@@ -74,6 +74,36 @@ describe('salvar, editar e excluir lançamentos', () => {
     expect(await banco.lancamentos.count()).toBe(2)
   })
 
+  it('conta dividida: editar refaz as duas partes e excluir apaga tudo', async () => {
+    const gravados = await salvarLancamento(
+      dados({ metodo: 'credito', cartaoId: 'c1', valor: 30000, minhaParte: 10000, categoriaAmigos: 'cat-reembolsavel' }),
+      undefined,
+      banco,
+    )
+    expect(gravados).toHaveLength(2)
+    const amigo = gravados.find((l) => l.parteDeTerceiros)!
+    // Abrir pela parte dos amigos traz a compra inteira; mudar para 3 pessoas (cada um R$ 100).
+    const paraEditar = await dadosParaEditar(amigo, banco)
+    expect(paraEditar).toMatchObject({ valor: 30000, minhaParte: 10000 })
+    await salvarLancamento({ ...paraEditar, valor: 30000, minhaParte: 15000 }, amigo, banco)
+    const depois = await banco.lancamentos.toArray()
+    expect(depois.map((l) => [l.valor, !!l.parteDeTerceiros]).sort()).toEqual([
+      [15000, false],
+      [15000, true],
+    ])
+    expect(new Set(depois.map((l) => l.divisaoId))).toEqual(new Set([amigo.divisaoId]))
+    // Desfazer a divisão: volta a ser uma compra só.
+    await salvarLancamento({ ...paraEditar, minhaParte: undefined }, depois[0], banco)
+    expect(await banco.lancamentos.count()).toBe(1)
+    const [unico] = await banco.lancamentos.toArray()
+    expect(unico.parteDeTerceiros).toBeUndefined()
+    // Dividir de novo e excluir pela sua parte apaga as duas.
+    const [minha] = await salvarLancamento({ ...paraEditar, minhaParte: 5000 }, unico, banco)
+    expect(await banco.lancamentos.count()).toBe(2)
+    expect(await excluirLancamento(minha, banco)).toBe(2)
+    expect(await banco.lancamentos.count()).toBe(0)
+  })
+
   it('excluir uma parcela exclui a compra inteira', async () => {
     const parcelas = await salvarLancamento(dados({ metodo: 'credito', cartaoId: 'c1', parcelas: 5 }), undefined, banco)
     await salvarLancamento(dados(), undefined, banco)

@@ -69,6 +69,11 @@ export function LinhaLancamento({ item, refs }: { item: ItemCompetencia; refs: R
               {item.rotuloParcela}
             </span>
           )}
+          {l.divisaoId && (
+            <span className="shrink-0 rounded-full bg-cartao-2 px-2 py-px text-[11px] font-bold text-suave">
+              {l.parteDeTerceiros ? 'amigos' : 'sua parte'}
+            </span>
+          )}
         </span>
         <span className="block truncate text-[13px] text-suave">
           {detalhes.join(' · ')}

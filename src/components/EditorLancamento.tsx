@@ -136,8 +136,24 @@ export function EditorLancamento({
   const sugestoes = (tagsUsadas ?? []).filter((t) => !tagsAtuais.includes(t)).slice(0, 8)
   const parcelas = credito ? dados.parcelas : 1
   const valoresParcelas = dividirEmParcelas(dados.valor, parcelas)
-  // "Repetir todo mês" só ao criar, e não faz sentido junto com parcelas.
-  const podeRepetir = !original && parcelas === 1
+
+  // Conta dividida com amigos (só gastos): a parte deles vai para "Reembolsáveis", fora do planejamento.
+  const gasto = credito || dados.tipo === 'despesa'
+  const dividindo = gasto && dados.minhaParte !== undefined
+  const categoriaAmigosPadrao =
+    (categorias ?? []).find((c) => c.id === 'cat-reembolsavel' && !c.arquivada)?.id ??
+    (categorias ?? []).find((c) => c.foraDoPlano && c.tipo === 'despesa' && !c.arquivada)?.id
+  const parteAmigos = Math.max(0, dados.valor - (dados.minhaParte ?? 0))
+  function alternarDivisao(ligar: boolean) {
+    mudar(
+      ligar
+        ? { minhaParte: Math.round(dados.valor / 2), categoriaAmigos: dados.categoriaAmigos ?? categoriaAmigosPadrao }
+        : { minhaParte: undefined },
+    )
+  }
+
+  // "Repetir todo mês" só ao criar, e não faz sentido junto com parcelas nem com conta dividida.
+  const podeRepetir = !original && parcelas === 1 && !dividindo
   const [repetir, setRepetir] = useState(false)
 
   async function salvar() {
@@ -147,7 +163,12 @@ export function EditorLancamento({
     if (credito && !dados.cartaoId) return setErro('Escolha o cartão.')
     if (!credito && !dados.contaId) return setErro('Escolha a conta.')
     if (!dados.dataCompra) return setErro('Escolha a data.')
-    const gravados = await salvarLancamento({ ...dados, tags: tagsAtuais }, original)
+    if (dividindo && (dados.minhaParte ?? 0) >= dados.valor)
+      return setErro('A sua parte precisa ser menor que o total pago.')
+    const gravados = await salvarLancamento(
+      { ...dados, tags: tagsAtuais, minhaParte: dividindo ? dados.minhaParte : undefined },
+      original,
+    )
     if (podeRepetir && repetir) await repetirTodoMes(gravados[0])
     if (credito) lembrar('ultimoCartao', dados.cartaoId)
     else {
@@ -160,9 +181,11 @@ export function EditorLancamento({
 
   async function excluir() {
     if (!original) return
-    const texto = original.parcela
-      ? `Excluir a compra "${original.descricao || 'sem descrição'}" inteira (${original.parcela.total} parcelas)?`
-      : 'Excluir este lançamento?'
+    const texto = original.divisaoId
+      ? `Excluir a conta dividida "${original.descricao || 'sem descrição'}" inteira (a sua parte e a dos amigos${original.parcela ? ', com as parcelas' : ''})?`
+      : original.parcela
+        ? `Excluir a compra "${original.descricao || 'sem descrição'}" inteira (${original.parcela.total} parcelas)?`
+        : 'Excluir este lançamento?'
     if (!window.confirm(texto)) return
     await excluirLancamento(original)
     controle.fechar()
@@ -210,16 +233,60 @@ export function EditorLancamento({
               tamanho="grande"
               valor={dados.valor}
               aoMudar={(valor) => mudar({ valor })}
-              aria-label={credito && parcelas > 1 ? 'Valor total da compra' : 'Valor'}
+              aria-label={dividindo ? 'Valor total pago' : credito && parcelas > 1 ? 'Valor total da compra' : 'Valor'}
               enterKeyHint="next"
             />
+            {dividindo && <p className="mt-1 px-1 text-sm text-suave">Total que você pagou, com a parte dos amigos.</p>}
             {credito && parcelas > 1 && dados.valor > 0 && (
-              <p className="mt-1 text-sm text-suave">
+              <p className="mt-1 px-1 text-sm text-suave">
                 Total em {parcelas}x de {formatarReais(valoresParcelas[1])}
                 {valoresParcelas[0] !== valoresParcelas[1] && ` (1ª de ${formatarReais(valoresParcelas[0])})`}
               </p>
             )}
           </div>
+
+          {gasto && (
+            <div className="space-y-3 rounded-2xl bg-cartao p-4 shadow-cartao">
+              <label className="flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-5 accent-[var(--primaria)]"
+                  checked={dividindo}
+                  onChange={(e) => alternarDivisao(e.target.checked)}
+                />
+                <span>
+                  <span className="block font-medium">Dividir com amigos</span>
+                  <span className="block text-sm text-suave">
+                    Só a sua parte conta no planejamento. A dos amigos fica na fatura e no balanço até eles te devolverem.
+                  </span>
+                </span>
+              </label>
+              {dividindo && (
+                <>
+                  <Campo rotulo="Minha parte">
+                    <CampoValor valor={dados.minhaParte ?? 0} aoMudar={(minhaParte) => mudar({ minhaParte })} aria-label="Minha parte" />
+                  </Campo>
+                  <div className="flex gap-2" role="group" aria-label="Dividir igualmente">
+                    {[2, 3, 4, 5].map((pessoas) => (
+                      <button
+                        key={pessoas}
+                        type="button"
+                        onClick={() => mudar({ minhaParte: Math.round(dados.valor / pessoas) })}
+                        className="tocavel min-h-10 flex-1 rounded-xl bg-cartao-2 text-sm font-semibold"
+                        aria-label={`Dividir por ${pessoas} pessoas`}
+                      >
+                        ÷{pessoas}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-sm">
+                    Os amigos te devolvem <strong className="numeros">{formatarReais(parteAmigos)}</strong>.{' '}
+                    <span className="text-suave">Quando pagarem, lance como Receita na categoria Reembolsos.</span>
+                  </p>
+                </>
+              )}
+            </div>
+          )}
 
           <Campo rotulo="Descrição">
             <Entrada

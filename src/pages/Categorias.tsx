@@ -33,7 +33,10 @@ function ListaCategorias({
             className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-4 text-left disabled:opacity-100"
           >
             <IconeCategoria icone={c.icone} cor={c.cor} />
-            <span className={clsx('min-w-0 flex-1 truncate font-medium', c.arquivada && 'text-suave')}>{c.nome}</span>
+            <span className="min-w-0 flex-1">
+              <span className={clsx('block truncate font-medium', c.arquivada && 'text-suave')}>{c.nome}</span>
+              {c.foraDoPlano && <span className="block text-xs text-suave">Fora do planejamento</span>}
+            </span>
             {!reordenando && <ChevronRight className="size-5 text-suave" />}
           </button>
           {reordenando && (

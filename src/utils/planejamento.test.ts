@@ -88,6 +88,37 @@ describe('calcularPlano', () => {
     expect(encerrado).toMatchObject({ diasRestantes: 0, porDia: 0 })
   })
 
+  it('categorias fora do planejamento não entram em nenhuma conta do plano', () => {
+    // "reembolsavel" (gasto) e "reembolso" (o dinheiro que volta) ficam fora; até o limite dela é ignorado.
+    const comFora = {
+      limites: [...plano.limites, { categoriaId: 'reembolsavel', limite: 99999 }],
+    }
+    const lista = [...itens, item('reembolsavel', 15000), item('reembolso', 15000, 'receita')]
+    const fora = new Set(['reembolsavel', 'reembolso'])
+    const r = calcularPlano(comFora, lista, ciclo, '2026-11-05', fora)
+    const semEles = calcularPlano(plano, itens, ciclo, '2026-11-05')
+    expect(r).toMatchObject({
+      planejado: semEles.planejado,
+      gasto: semEles.gasto,
+      disponivel: semEles.disponivel,
+      porDia: semEles.porDia,
+      receitas: semEles.receitas,
+      sobra: semEles.sobra,
+      linhas: semEles.linhas,
+      semLimite: semEles.semLimite,
+    })
+    expect(r.foraDoPlano).toEqual([{ categoriaId: 'reembolsavel', gasto: 15000 }])
+    expect(semEles.foraDoPlano).toEqual([])
+  })
+
+  it('a parte dos amigos numa conta dividida fica fora, mesmo numa categoria comum', () => {
+    const amigos = item('mercado', 50000)
+    amigos.lancamento.parteDeTerceiros = true
+    const r = calcularPlano(plano, [...itens, amigos], ciclo, '2026-11-05')
+    expect(r.linhas.find((l) => l.categoriaId === 'mercado')?.gasto).toBe(85000)
+    expect(r.foraDoPlano).toEqual([{ categoriaId: 'mercado', gasto: 50000 }])
+  })
+
   it('alertas: categorias com 80% ou mais, da mais estourada para a menos', () => {
     const r = calcularPlano(plano, itens, ciclo, '2026-11-05')
     expect(alertas(r).map((l) => l.categoriaId)).toEqual(['lazer', 'mercado'])

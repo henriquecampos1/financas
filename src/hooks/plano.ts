@@ -7,6 +7,7 @@ import type { Ciclo } from '@/utils/ciclo'
 import type { ItemCompetencia } from '@/utils/competencia'
 import { hojeISO, type DataISO } from '@/utils/datas'
 import { calcularPlano, type ResumoPlano } from '@/utils/planejamento'
+import { useForaDoPlano } from './categorias'
 import { useItensDoPeriodo } from './dados'
 
 /** Plano do ciclo: `undefined` enquanto carrega, `null` se não existe. */
@@ -33,8 +34,9 @@ export interface PlanoComResumo {
 export function useResumoPlano(ciclo: Ciclo): PlanoComResumo | undefined {
   const plano = usePlano(ciclo)
   const itens = useItensDoPeriodo(ciclo.inicio, ciclo.fim)
+  const foraDoPlano = useForaDoPlano()
   return useMemo(() => {
-    if (plano === undefined || !itens) return undefined
-    return { plano, itens, resumo: plano ? calcularPlano(plano, itens, ciclo, hojeISO()) : undefined }
-  }, [plano, itens, ciclo])
+    if (plano === undefined || !itens || !foraDoPlano) return undefined
+    return { plano, itens, resumo: plano ? calcularPlano(plano, itens, ciclo, hojeISO(), foraDoPlano) : undefined }
+  }, [plano, itens, ciclo, foraDoPlano])
 }

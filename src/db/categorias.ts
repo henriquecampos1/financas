@@ -2,7 +2,7 @@
 import { db, novoId, type BancoFinancas } from './banco'
 import type { Categoria, LimiteCategoria, Tipo } from './tipos'
 
-export type DadosCategoria = Pick<Categoria, 'nome' | 'icone' | 'cor' | 'tipo'>
+export type DadosCategoria = Pick<Categoria, 'nome' | 'icone' | 'cor' | 'tipo' | 'foraDoPlano'>
 
 /** Categorias de um tipo, na ordem da lista. */
 async function doTipo(banco: BancoFinancas, tipo: Tipo): Promise<Categoria[]> {

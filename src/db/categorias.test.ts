@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto'
+import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { lerAjustes, salvarAjustes } from './ajustes'
 import { BancoFinancas } from './banco'
@@ -57,14 +58,38 @@ describe('primeira abertura', () => {
       'Assinaturas',
       'Educação',
       'Outros',
+      'Reembolsáveis',
     ])
-    expect((await nomesDoTipo('receita')).length).toBeGreaterThan(0)
+    expect((await nomesDoTipo('receita')).at(-1)).toBe('Reembolsos')
+    expect((await banco.categorias.get('cat-reembolsavel'))?.foraDoPlano).toBe(true)
     expect(await lerAjustes(banco)).toMatchObject({ diaInicioCiclo: 1, modoParcelas: 'por-parcela' })
   })
 
   it('salvarAjustes guarda só o que mudou', async () => {
     await salvarAjustes({ diaInicioCiclo: 15 }, banco)
     expect(await lerAjustes(banco)).toMatchObject({ diaInicioCiclo: 15, modoParcelas: 'por-parcela' })
+  })
+})
+
+describe('atualização do banco (versão 2)', () => {
+  it('quem já usava o app ganha "Reembolsáveis" e "Reembolsos" no fim da lista, sem perder nada', async () => {
+    const nome = `teste-v1-${crypto.randomUUID()}`
+    // Banco como estava na versão 1, com uma categoria criada pela pessoa.
+    const antigo = new Dexie(nome)
+    antigo.version(1).stores({ categorias: 'id, tipo, ordem', lancamentos: 'id, categoriaId' })
+    await antigo.table('categorias').bulkAdd([
+      { id: 'cat-mercado', nome: 'Mercado', icone: '🛒', cor: '#2f9e44', tipo: 'despesa', arquivada: false, ordem: 0 },
+      { id: 'minha', nome: 'Esportes', icone: '⚽', cor: '#e8590c', tipo: 'despesa', arquivada: false, ordem: 7 },
+    ])
+    antigo.close()
+
+    const novo = new BancoFinancas(nome)
+    await novo.open()
+    const categorias = await novo.categorias.toArray()
+    expect(categorias.map((c) => c.id).sort()).toEqual(['cat-mercado', 'cat-reembolsavel', 'cat-reembolso', 'minha'])
+    expect(categorias.find((c) => c.id === 'cat-reembolsavel')).toMatchObject({ foraDoPlano: true, tipo: 'despesa', ordem: 8 })
+    expect(categorias.find((c) => c.id === 'cat-reembolso')).toMatchObject({ foraDoPlano: true, tipo: 'receita', ordem: 9 })
+    await novo.delete()
   })
 })
 

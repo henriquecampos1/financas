@@ -192,7 +192,34 @@ export function Plano() {
                 </Cartao>
               </>
             )}
-            <p className="pb-2 text-center text-xs text-suave">
+
+            {dados.resumo.foraDoPlano.length > 0 && (
+              <>
+                <TituloSecao>Fora do planejamento</TituloSecao>
+                <Cartao className="divide-y divide-borda overflow-hidden">
+                  {dados.resumo.foraDoPlano.map(({ categoriaId, gasto }) => {
+                    const c = refs.categorias.get(categoriaId)
+                    return (
+                      <button
+                        key={categoriaId}
+                        type="button"
+                        onClick={() => setCategoriaAberta(categoriaId)}
+                        className="flex min-h-14 w-full items-center gap-3 px-4 text-left active:bg-cartao-2"
+                      >
+                        <IconeCategoria icone={c?.icone ?? '❔'} cor={c?.cor ?? '#868e96'} />
+                        <span className="min-w-0 flex-1 truncate font-medium">{c?.nome ?? 'Categoria excluída'}</span>
+                        <span className="numeros font-semibold text-suave">{formatarReais(gasto)}</span>
+                      </button>
+                    )
+                  })}
+                </Cartao>
+                <p className="mt-2 px-1 text-xs text-suave">
+                  Não entram no gasto, no disponível nem no "pode gastar por dia" acima. Continuam na fatura e no saldo
+                  do ciclo. Para mudar, edite a categoria em Mais → Categorias.
+                </p>
+              </>
+            )}
+            <p className="pb-2 pt-4 text-center text-xs text-suave">
               Toque numa categoria para ver os lançamentos dela neste ciclo.
             </p>
           </>
