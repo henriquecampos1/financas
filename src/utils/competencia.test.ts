@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Lancamento } from '@/db/tipos'
-import { agruparPorDia, campoDeData, paraCompetencia, totais } from './competencia'
+import { agruparPorCategoria, agruparPorDia, campoDeData, paraCompetencia, totais } from './competencia'
 import { gerarLancamentos } from './parcelas'
 
 let n = 0
@@ -95,5 +95,45 @@ describe('totais e agrupamento', () => {
     expect(dias[0].itens.map((i) => i.lancamento.descricao)).toEqual(['Mercado', 'Geladeira'])
     expect(dias[0].saldo).toBe(-125000)
     expect(dias[1].saldo).toBe(500000)
+  })
+})
+
+describe('agruparPorCategoria', () => {
+  const almoco = gerarLancamentos(
+    {
+      tipo: 'despesa',
+      metodo: 'pix',
+      valor: 4000,
+      descricao: 'Almoço',
+      categoriaId: 'cat-mercado',
+      dataCompra: '2026-11-02',
+      contaId: 'a1',
+      parcelas: 1,
+      observacao: '',
+      tags: [],
+    },
+    id,
+    30,
+  )
+
+  it('soma por categoria, da maior para a menor, com os lançamentos do mais recente ao mais antigo', () => {
+    const despesas = paraCompetencia([...geladeira, ...mercado, ...almoco], 'por-parcela')
+    const grupos = agruparPorCategoria(despesas)
+    expect(grupos.map((g) => [g.categoriaId, g.total, g.itens.length])).toEqual([
+      ['cat-moradia', 300000, 3],
+      ['cat-mercado', 29000, 2],
+    ])
+    expect(grupos[1].itens.map((i) => i.lancamento.descricao)).toEqual(['Almoço', 'Mercado'])
+    expect(grupos[0].itens.map((i) => i.data)).toEqual(['2026-12-20', '2026-11-20', '2026-10-20'])
+  })
+
+  it('o total dos grupos bate com o total da lista', () => {
+    const itens = paraCompetencia([...geladeira, ...mercado, ...almoco], 'total-na-compra')
+    const soma = agruparPorCategoria(itens).reduce((s, g) => s + g.total, 0)
+    expect(soma).toBe(totais(itens).despesas)
+  })
+
+  it('lista vazia, nenhum grupo', () => {
+    expect(agruparPorCategoria([])).toEqual([])
   })
 })

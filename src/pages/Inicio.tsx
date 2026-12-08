@@ -15,9 +15,11 @@ import {
   Zap,
 } from 'lucide-react'
 import { motion } from 'motion/react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { AnelProgresso, COR_TEXTO } from '@/components/BarrasPlano'
 import { NOMES_METODO } from '@/components/EditorLancamento'
+import { FolhaReceitasDespesas } from '@/components/FolhaReceitasDespesas'
 import { LinhaLancamento, useReferencias } from '@/components/ListaLancamentos'
 import { PendentesRecorrencia } from '@/components/PendentesRecorrencia'
 import { CartaoFatura, useResumoCartoes } from '@/components/ResumoCartoes'
@@ -25,6 +27,7 @@ import { SeletorCiclo } from '@/components/SeletorCiclo'
 import { Cabecalho, Cartao, IconeCategoria, MOLA, TituloSecao, Vazio } from '@/components/ui'
 import { ValorAnimado, ValorPrivado } from '@/components/Valor'
 import { db } from '@/db/banco'
+import type { Tipo } from '@/db/tipos'
 import { useAjustes } from '@/hooks/ajustes'
 import { useCiclo } from '@/hooks/ciclo'
 import { useContas, useItensDoPeriodo, useUltimos } from '@/hooks/dados'
@@ -51,6 +54,7 @@ function SaldoDoCiclo() {
   const { oculto, alternar } = usePrivacidade()
   const itens = useItensDoPeriodo(ciclo.inicio, ciclo.fim)
   const { receitas, despesas, saldo } = totais(itens ?? [])
+  const [aberto, setAberto] = useState<Tipo | null>(null)
 
   const total = diasNoCiclo(ciclo)
   const restantes = diasRestantes(ciclo, hojeISO())
@@ -97,15 +101,23 @@ function SaldoDoCiclo() {
 
         <div className="mt-5 grid grid-cols-2 gap-2">
           {[
-            { rotulo: 'Receitas', valor: receitas, Icone: ArrowDownLeft },
-            { rotulo: 'Despesas', valor: despesas, Icone: ArrowUpRight },
-          ].map(({ rotulo, valor, Icone }) => (
-            <div key={rotulo} className="rounded-2xl bg-white/12 px-3 py-2.5 backdrop-blur-sm">
+            { tipo: 'receita' as const, rotulo: 'Receitas', valor: receitas, Icone: ArrowDownLeft },
+            { tipo: 'despesa' as const, rotulo: 'Despesas', valor: despesas, Icone: ArrowUpRight },
+          ].map(({ tipo, rotulo, valor, Icone }) => (
+            <motion.button
+              key={rotulo}
+              type="button"
+              onClick={() => setAberto(tipo)}
+              whileTap={{ scale: 0.96 }}
+              aria-label={`Ver ${rotulo.toLowerCase()} do ciclo por categoria`}
+              className="rounded-2xl bg-white/12 px-3 py-2.5 text-left backdrop-blur-sm transition-colors active:bg-white/20"
+            >
               <span className="flex items-center gap-1.5 text-xs font-medium text-white/80">
                 <Icone className="size-4" strokeWidth={2.4} /> {rotulo}
+                <ChevronRight className="-mr-1 ml-auto size-4 text-white/70" strokeWidth={2.4} />
               </span>
               <ValorPrivado centavos={valor} className="mt-0.5 block truncate text-[17px] font-semibold" />
-            </div>
+            </motion.button>
           ))}
         </div>
 
@@ -124,6 +136,14 @@ function SaldoDoCiclo() {
           />
         </div>
       </div>
+      {aberto && (
+        <FolhaReceitasDespesas
+          tipo={aberto}
+          itens={itens ?? []}
+          periodo={`${dataCurta(ciclo.inicio).slice(0, 5)} – ${dataCurta(ciclo.fim).slice(0, 5)}`}
+          aoFechar={() => setAberto(null)}
+        />
+      )}
     </motion.div>
   )
 }

@@ -95,3 +95,29 @@ export function agruparPorDia(itens: ItemCompetencia[]): Dia[] {
   }
   return dias
 }
+
+export interface GrupoCategoria {
+  categoriaId: string
+  total: number
+  /** Do mais recente para o mais antigo. */
+  itens: ItemCompetencia[]
+}
+
+/** Agrupa por categoria, da que tem o maior total para a menor. */
+export function agruparPorCategoria(itens: ItemCompetencia[]): GrupoCategoria[] {
+  const grupos = new Map<string, GrupoCategoria>()
+  for (const item of itens) {
+    const id = item.lancamento.categoriaId
+    let grupo = grupos.get(id)
+    if (!grupo) {
+      grupo = { categoriaId: id, total: 0, itens: [] }
+      grupos.set(id, grupo)
+    }
+    grupo.total += item.valor
+    grupo.itens.push(item)
+  }
+  for (const grupo of grupos.values()) {
+    grupo.itens.sort((a, b) => b.data.localeCompare(a.data) || b.lancamento.criadoEm - a.lancamento.criadoEm)
+  }
+  return [...grupos.values()].sort((a, b) => b.total - a.total)
+}

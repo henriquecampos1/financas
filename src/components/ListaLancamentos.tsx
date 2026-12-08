@@ -43,13 +43,22 @@ export function useReferencias(): Referencias | undefined {
   }, [categorias, cartoes, contas])
 }
 
-export function LinhaLancamento({ item, refs }: { item: ItemCompetencia; refs: Referencias }) {
+export function LinhaLancamento({
+  item,
+  refs,
+  mostrarData = false,
+}: {
+  item: ItemCompetencia
+  refs: Referencias
+  /** Mostra a data no lugar da categoria (útil em listas já separadas por categoria). */
+  mostrarData?: boolean
+}) {
   const { editar } = useEditor()
   const l = item.lancamento
   const categoria = refs.categorias.get(l.categoriaId)
   const onde = l.metodo === 'credito' ? refs.cartoes.get(l.cartaoId ?? '')?.nome : refs.contas.get(l.contaId ?? '')?.nome
   const detalhes = [
-    categoria?.nome ?? 'Sem categoria',
+    mostrarData ? item.data.slice(8, 10) + '/' + item.data.slice(5, 7) : (categoria?.nome ?? 'Sem categoria'),
     l.metodo === 'credito' ? onde : [NOMES_METODO[l.metodo], onde].filter(Boolean).join(' · '),
   ].filter(Boolean)
   const receita = l.tipo === 'receita'
